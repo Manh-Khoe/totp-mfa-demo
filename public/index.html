@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOTP MFA Security Demo — RFC 6238</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <div class="max-w-5xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+    <!-- Header -->
+    <header class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-2.5 w-2.5 rounded-full bg-slate-900"></span>
+          <h1 class="text-xl font-semibold tracking-tight text-slate-900">
+            TOTP Multi-Factor Authentication Demo
+          </h1>
+        </div>
+        <p class="mt-1 text-sm text-slate-500">
+          RFC 6238 Time-Based One-Time Password &middot; Information Security Presentation
+        </p>
+      </div>
+      <div class="text-xs font-mono text-slate-500 bg-white border border-slate-200 rounded-md px-3 py-1.5 self-start sm:self-auto">
+        Step: 30s &middot; HMAC-SHA1 &middot; 6 Digits
+      </div>
+    </header>
+
+    <!-- 2-Column Dashboard -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <!-- Left Column: User Login & MFA Control -->
+      <section class="bg-white border border-slate-200 rounded-xl shadow-sm p-6 space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+          <h2 class="text-base font-semibold text-slate-900">User Login &amp; MFA Control</h2>
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Client</span>
+        </div>
+
+        <!-- Prominent MFA Toggle Switch -->
+        <div class="flex items-center justify-between p-4 rounded-lg border border-slate-200 bg-slate-50">
+          <div>
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Security Policy</p>
+            <p class="mt-0.5 text-sm font-semibold text-slate-900">
+              MFA Status:
+              <span id="mfaStatusText" class="ml-1 font-mono text-rose-600">DISABLED</span>
+            </p>
+          </div>
+          <button
+            id="mfaToggleBtn"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-300 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
+          >
+            <span
+              id="mfaToggleKnob"
+              class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"
+            ></span>
+          </button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Credentials</span>
+            <button
+              id="autofillBtn"
+              type="button"
+              class="text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-md transition-colors"
+            >
+              Auto-fill Valid Credentials
+            </button>
+          </div>
+
+          <div>
+            <label for="username" class="block text-sm font-medium text-slate-700 mb-1">Username</label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autocomplete="username"
+              placeholder="student_vku"
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            />
+          </div>
+
+          <div>
+            <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            />
+          </div>
+
+          <!-- 6-Digit TOTP Field (revealed when MFA is enabled & password is verified / required) -->
+          <div id="otpContainer" class="hidden pt-1">
+            <div class="flex items-center justify-between mb-1">
+              <label for="otp" class="block text-sm font-medium text-slate-700">
+                6-Digit TOTP Code
+              </label>
+              <span class="text-xs text-slate-500">From Authenticator App</span>
+            </div>
+            <input
+              id="otp"
+              name="otp"
+              type="text"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="000000"
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-base font-mono tracking-[0.35em] text-center text-slate-900 placeholder-slate-300 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            />
+            <p class="mt-1.5 text-xs text-slate-500">
+              Leave empty or enter an invalid code to demonstrate MFA rejection.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2 transition-colors"
+          >
+            Sign In
+          </button>
+        </form>
+
+        <!-- Authentication Outcome Banner -->
+        <div
+          id="statusBanner"
+          class="hidden rounded-lg border px-4 py-3 text-sm font-semibold"
+          role="status"
+          aria-live="polite"
+        ></div>
+      </section>
+
+      <!-- Right Column: Authenticator Setup & Server Verification Log -->
+      <section class="space-y-6">
+        <!-- Authenticator Setup Card -->
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-6 space-y-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+            <h2 class="text-base font-semibold text-slate-900">Authenticator Setup</h2>
+            <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Shared Secret</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center gap-5">
+            <div class="shrink-0 flex flex-col items-center">
+              <div class="p-2 bg-white border border-slate-200 rounded-lg">
+                <img
+                  id="qrImage"
+                  src=""
+                  alt="TOTP QR Code"
+                  class="h-40 w-40 object-contain"
+                />
+              </div>
+              <span class="mt-2 text-xs font-medium text-slate-600">
+                Scan with Google Authenticator
+              </span>
+            </div>
+
+            <div class="w-full space-y-4">
+              <div>
+                <p class="text-xs font-medium uppercase tracking-wider text-slate-500">
+                  Base32 Secret Key (Manual Entry)
+                </p>
+                <div class="mt-1.5 flex items-center gap-2">
+                  <code
+                    id="secretKeyText"
+                    class="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-900 break-all select-all"
+                  >
+                    Loading...
+                  </code>
+                  <button
+                    id="copySecretBtn"
+                    type="button"
+                    class="shrink-0 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+
+              <!-- Live 30-second TOTP Countdown -->
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <span class="font-medium text-slate-600">Current 30s TOTP Window</span>
+                  <span id="countdownText" class="font-mono font-semibold text-slate-900">--s</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                  <div
+                    id="countdownBar"
+                    class="h-full bg-slate-900 transition-all duration-200 ease-linear"
+                    style="width: 100%;"
+                  ></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Server Verification Console -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl shadow-sm p-5 text-slate-100">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+              <h2 class="text-sm font-semibold tracking-tight text-white">
+                Server Verification Console
+              </h2>
+            </div>
+            <button
+              id="clearLogsBtn"
+              type="button"
+              class="text-xs text-slate-400 hover:text-white transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+          <div
+            id="consoleOutput"
+            class="font-mono text-xs leading-relaxed space-y-1.5 min-h-[150px] max-h-[260px] overflow-y-auto text-slate-300"
+          >
+            <p class="text-slate-500">// Waiting for authentication attempt...</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const mfaToggleBtn = document.getElementById('mfaToggleBtn');
+    const mfaToggleKnob = document.getElementById('mfaToggleKnob');
+    const mfaStatusText = document.getElementById('mfaStatusText');
+    const autofillBtn = document.getElementById('autofillBtn');
+    const loginForm = document.getElementById('loginForm');
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+    const otpContainer = document.getElementById('otpContainer');
+    const otpInput = document.getElementById('otp');
+    const statusBanner = document.getElementById('statusBanner');
+    const qrImage = document.getElementById('qrImage');
+    const secretKeyText = document.getElementById('secretKeyText');
+    const copySecretBtn = document.getElementById('copySecretBtn');
+    const countdownText = document.getElementById('countdownText');
+    const countdownBar = document.getElementById('countdownBar');
+    const consoleOutput = document.getElementById('consoleOutput');
+    const clearLogsBtn = document.getElementById('clearLogsBtn');
+
+    let mfaEnabled = false;
+    let otpRevealed = false;
+    let serverTimeOffsetMs = 0;
+
+    function renderMfaToggle(enabled) {
+      mfaEnabled = enabled;
+      mfaToggleBtn.setAttribute('aria-checked', String(enabled));
+
+      if (enabled) {
+        mfaToggleBtn.classList.remove('bg-slate-300');
+        mfaToggleBtn.classList.add('bg-emerald-600');
+        mfaToggleKnob.classList.remove('translate-x-0');
+        mfaToggleKnob.classList.add('translate-x-5');
+        mfaStatusText.textContent = 'ENABLED';
+        mfaStatusText.classList.remove('text-rose-600');
+        mfaStatusText.classList.add('text-emerald-600');
+      } else {
+        mfaToggleBtn.classList.remove('bg-emerald-600');
+        mfaToggleBtn.classList.add('bg-slate-300');
+        mfaToggleKnob.classList.remove('translate-x-5');
+        mfaToggleKnob.classList.add('translate-x-0');
+        mfaStatusText.textContent = 'DISABLED';
+        mfaStatusText.classList.remove('text-emerald-600');
+        mfaStatusText.classList.add('text-rose-600');
+        otpRevealed = false;
+        otpContainer.classList.add('hidden');
+        otpInput.value = '';
+      }
+    }
+
+    function showStatusBanner(granted, message) {
+      statusBanner.classList.remove(
+        'hidden',
+        'bg-emerald-50',
+        'border-emerald-200',
+        'text-emerald-800',
+        'bg-rose-50',
+        'border-rose-200',
+        'text-rose-800'
+      );
+
+      if (granted) {
+        statusBanner.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800');
+      } else {
+        statusBanner.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800');
+      }
+      statusBanner.textContent = message;
+    }
+
+    function appendConsoleLogs(logs, outcome, granted) {
+      if (consoleOutput.querySelector('.text-slate-500')) {
+        consoleOutput.innerHTML = '';
+      }
+
+      const timestamp = new Date().toLocaleTimeString('en-GB', { hour12: false });
+      const block = document.createElement('div');
+      block.className = 'border-l-2 pl-3 py-1 space-y-1 ' + (granted ? 'border-emerald-500' : 'border-rose-500');
+
+      const header = document.createElement('div');
+      header.className = 'text-[11px] text-slate-400';
+      header.textContent = `--- Attempt @ ${timestamp} ---`;
+      block.appendChild(header);
+
+      logs.forEach((line) => {
+        const p = document.createElement('div');
+        if (line.includes('MATCH') && !line.includes('MISMATCH')) {
+          p.className = 'text-emerald-400';
+        } else if (line.includes('MISMATCH') || line.includes('FAILED') || line.includes('MISSING')) {
+          p.className = 'text-rose-400';
+        } else if (line.includes('OK') || line.includes('ENABLED')) {
+          p.className = 'text-sky-300';
+        } else {
+          p.className = 'text-slate-300';
+        }
+        p.textContent = line;
+        block.appendChild(p);
+      });
+
+      const resultLine = document.createElement('div');
+      resultLine.className = 'font-semibold ' + (granted ? 'text-emerald-300' : 'text-rose-300');
+      resultLine.textContent = `=> ${outcome}`;
+      block.appendChild(resultLine);
+
+      consoleOutput.appendChild(block);
+      consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    }
+
+    function updateCountdown() {
+      const nowMs = Date.now() + serverTimeOffsetMs;
+      const nowSec = nowMs / 1000;
+      const elapsedInWindow = nowSec % 30;
+      const remaining = Math.ceil(30 - elapsedInWindow);
+      const pct = ((30 - elapsedInWindow) / 30) * 100;
+
+      countdownText.textContent = `${remaining}s`;
+      countdownBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+
+      if (remaining <= 5) {
+        countdownBar.classList.remove('bg-slate-900');
+        countdownBar.classList.add('bg-rose-600');
+      } else {
+        countdownBar.classList.remove('bg-rose-600');
+        countdownBar.classList.add('bg-slate-900');
+      }
+    }
+
+    async function loadSetup() {
+      try {
+        const res = await fetch('/api/setup');
+        const data = await res.json();
+        serverTimeOffsetMs = data.serverTime - Date.now();
+        qrImage.src = data.qrCodeDataUrl;
+        secretKeyText.textContent = data.secret;
+        renderMfaToggle(data.mfaEnabled);
+        updateCountdown();
+      } catch (err) {
+        console.error('Failed to load setup:', err);
+      }
+    }
+
+    mfaToggleBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/mfa/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !mfaEnabled })
+        });
+        const data = await res.json();
+        renderMfaToggle(data.mfaEnabled);
+        statusBanner.classList.add('hidden');
+      } catch (err) {
+        console.error('Failed to toggle MFA:', err);
+      }
+    });
+
+    autofillBtn.addEventListener('click', () => {
+      usernameInput.value = 'student_vku';
+      passwordInput.value = 'SecurePass2026!';
+      if (mfaEnabled && otpRevealed) {
+        otpInput.focus();
+      }
+    });
+
+    copySecretBtn.addEventListener('click', async () => {
+      const secret = secretKeyText.textContent.trim();
+      if (!secret || secret === 'Loading...') return;
+      try {
+        await navigator.clipboard.writeText(secret);
+        copySecretBtn.textContent = 'Copied';
+        setTimeout(() => {
+          copySecretBtn.textContent = 'Copy';
+        }, 1500);
+      } catch {
+        // Fallback ignored
+      }
+    });
+
+    clearLogsBtn.addEventListener('click', () => {
+      consoleOutput.innerHTML = '<p class="text-slate-500">// Waiting for authentication attempt...</p>';
+    });
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const payload = {
+        username: usernameInput.value.trim(),
+        password: passwordInput.value,
+        otp: otpRevealed ? otpInput.value.trim() : ''
+      };
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.requiresOtp) {
+          otpRevealed = true;
+          otpContainer.classList.remove('hidden');
+          if (!otpInput.value) {
+            otpInput.focus();
+          }
+        }
+
+        showStatusBanner(data.granted, data.outcome);
+        appendConsoleLogs(data.logs || [], data.outcome, data.granted);
+      } catch (err) {
+        showStatusBanner(false, 'Network error communicating with authentication server');
+      }
+    });
+
+    loadSetup();
+    setInterval(updateCountdown, 200);
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "totp-mfa-demo",
+  "version": "1.0.0",
+  "description": "Minimalist TOTP Multi-Factor Authentication (RFC 6238) demo for Information Security presentation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "otplib": "^12.0.1",
+    "qrcode": "^1.5.4"
+  }
+}
